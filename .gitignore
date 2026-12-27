@@ -1,0 +1,16 @@
+fraud_env/
+__pycache__/
+*.pyc
+.env
+.venv/
+.ipynb_checkpoints/
+.pytest_cache/
+.streamlit/secrets.toml
+
+# Large datasets
+data/raw/*.csv
+
+# Generated model files
+models/*.pkl
+models/*.joblib
+data/processed/*.csv
