@@ -9,25 +9,18 @@ from sklearn.ensemble import IsolationForest
 BASE_DIR = Path(__file__).resolve().parents[2]
 MODEL_DIR = BASE_DIR / "models"
 
+FEATURE_COLUMNS = [
+    "Time",
+    *[f"V{i}" for i in range(1, 29)],
+    "Amount"
+]
+
 
 def train_anomaly_detector(
     X_train,
     contamination=0.01,
     random_state=42
 ):
-    """
-    Train an Isolation Forest anomaly detector.
-
-    X_train:
-        Training features. Should be preprocessed
-        using the same steps as the fraud classifier.
-
-    contamination:
-        Expected proportion of anomalies.
-        This is an initial setting, not the actual
-        fraud percentage.
-    """
-
     model = IsolationForest(
         n_estimators=100,
         contamination=contamination,
@@ -41,16 +34,13 @@ def train_anomaly_detector(
 
 
 def save_anomaly_detector(model):
-    """Save the trained Isolation Forest model."""
 
     MODEL_DIR.mkdir(
         parents=True,
         exist_ok=True
     )
 
-    model_path = (
-        MODEL_DIR / "isolation_forest.pkl"
-    )
+    model_path = MODEL_DIR / "isolation_forest.pkl"
 
     joblib.dump(model, model_path)
 
@@ -60,11 +50,8 @@ def save_anomaly_detector(model):
 
 
 def load_anomaly_detector():
-    """Load the saved Isolation Forest model."""
 
-    model_path = (
-        MODEL_DIR / "isolation_forest.pkl"
-    )
+    model_path = MODEL_DIR / "isolation_forest.pkl"
 
     if not model_path.exists():
         raise FileNotFoundError(
@@ -75,32 +62,31 @@ def load_anomaly_detector():
 
 
 def detect_anomaly(transaction):
-    """
-    Detect whether a transaction is anomalous.
-
-    transaction:
-        Dictionary containing the 30 preprocessed
-        transaction features.
-    """
 
     model = load_anomaly_detector()
 
+    missing_features = [
+        feature for feature in FEATURE_COLUMNS
+        if feature not in transaction
+    ]
+
+    if missing_features:
+        raise ValueError(
+            f"Missing anomaly detection features: {missing_features}"
+        )
+
     transaction_df = pd.DataFrame(
-        [transaction]
+        [[transaction[column] for column in FEATURE_COLUMNS]],
+        columns=FEATURE_COLUMNS
     )
 
-    prediction = model.predict(
-        transaction_df
-    )[0]
+    prediction = model.predict(transaction_df)[0]
 
     anomaly_score = model.decision_function(
         transaction_df
     )[0]
 
-    if prediction == -1:
-        result = "Anomaly"
-    else:
-        result = "Normal"
+    result = "Anomaly" if prediction == -1 else "Normal"
 
     return {
         "anomaly_prediction": int(prediction),

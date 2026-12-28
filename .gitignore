@@ -1,16 +1,28 @@
+# Virtual environments
 fraud_env/
+.venv/
+
+# Python cache
 __pycache__/
 *.pyc
-.env
-.venv/
 .ipynb_checkpoints/
-.pytest_cache/
+
+# Environment and secrets
+.env
 .streamlit/secrets.toml
+
+# Pytest
+.pytest_cache/
 
 # Large datasets
 data/raw/*.csv
+data/processed/*.csv
 
-# Generated model files
+# Ignore model artifacts by default
 models/*.pkl
 models/*.joblib
-data/processed/*.csv
+
+# Include only models required for inference
+!models/xgboost.pkl
+!models/scaler.pkl
+!models/isolation_forest.pkl
