@@ -1,38 +1,41 @@
 
-import math
-from pathlib import Path
-
-import pandas as pd
-import requests
 import streamlit as st
+import pandas as pd
+import numpy as np
+import requests
 import plotly.express as px
 import plotly.graph_objects as go
 
+from pathlib import Path
+
+
 # ============================================================
-# CONFIGURATION
+# PAGE CONFIGURATION
 # ============================================================
 
 st.set_page_config(
     page_title="FraudShieldAI",
-    page_icon="shield",
+    page_icon="",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-BASE_DIR = Path(__file__).resolve().parents[1]
-DATA_PATH = BASE_DIR / "data" / "raw" / "creditcard.csv"
 
-API_BASE_URL = "https://fraudshield-ai-fwgm.onrender.com"
+# ============================================================
+# PATHS AND API CONFIGURATION
+# ============================================================
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+
+DATA_PATH = BASE_DIR / "data" / "processed" / "analytics_sample.csv"
+
+try:
+    API_BASE_URL = st.secrets["API_BASE_URL"].rstrip("/")
+except Exception:
+    API_BASE_URL = "http://127.0.0.1:8000"
 
 API_URL = f"{API_BASE_URL}/api/v1/predict"
 
-NAVY = "#193452"
-BLUE = "#3769A8"
-GREEN = "#268568"
-RED = "#CB5555"
-AMBER = "#C58A32"
-
-CHART_BG = "#FFFFFF"
 
 # ============================================================
 # CUSTOM CSS
@@ -41,342 +44,289 @@ CHART_BG = "#FFFFFF"
 st.markdown("""
 <style>
 
-/* Main application */
+    .stApp {
+        background-color: #F4F6FA;
+        color: #1E293B;
+    }
 
-.stApp {
-    background-color: #E9EDF3;
-    color: #29394D;
-}
+    [data-testid="stSidebar"] {
+        background-color: #172033;
+    }
 
-.block-container {
-    max-width: 1380px;
-    padding-top: 1.4rem;
-    padding-bottom: 2rem;
-}
+    [data-testid="stSidebar"] * {
+        color: #E2E8F0;
+    }
 
-/* Typography */
+    .main-title {
+        font-size: 27px;
+        font-weight: 700;
+        color: #172033;
+        margin-bottom: 2px;
+    }
 
-html, body, [class*="css"] {
-    font-family: Arial, sans-serif;
-}
+    .subtitle {
+        font-size: 13px;
+        color: #64748B;
+        margin-bottom: 22px;
+    }
 
-h1 {
-    font-size: 1.65rem !important;
-    font-weight: 700 !important;
-    color: #193452 !important;
-    letter-spacing: -0.4px;
-}
+    .section-title {
+        font-size: 18px;
+        font-weight: 650;
+        color: #1E293B;
+        margin-top: 18px;
+        margin-bottom: 12px;
+    }
 
-h2 {
-    font-size: 1.35rem !important;
-    font-weight: 650 !important;
-    color: #193452 !important;
-}
+    div[data-testid="stMetric"] {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        padding: 15px;
+        border-radius: 9px;
+    }
 
-h3 {
-    font-size: 1.08rem !important;
-    font-weight: 650 !important;
-    color: #244361 !important;
-}
+    div[data-testid="stMetricLabel"] {
+        font-size: 12px;
+    }
 
-p, label, .stMarkdown {
-    font-size: 0.89rem;
-    color: #45566B;
-}
+    div[data-testid="stMetricValue"] {
+        font-size: 23px;
+    }
 
-small {
-    font-size: 0.78rem;
-}
+    .info-card {
+        background-color: #FFFFFF;
+        padding: 17px;
+        border-radius: 9px;
+        border: 1px solid #E2E8F0;
+        margin-bottom: 12px;
+    }
 
-/* Sidebar */
+    .info-label {
+        font-size: 12px;
+        color: #64748B;
+    }
 
-[data-testid="stSidebar"] {
-    background: #DFE5ED;
-    border-right: 1px solid #CBD4E0;
-}
+    .info-value {
+        font-size: 20px;
+        font-weight: 650;
+        color: #172033;
+        margin-top: 5px;
+    }
 
-[data-testid="stSidebar"] .block-container {
-    padding-top: 1.5rem;
-}
+    .stButton button {
+        background-color: #263D68;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        padding: 8px 18px;
+        font-size: 13px;
+    }
 
-/* Sidebar navigation */
+    .stButton button:hover {
+        background-color: #36568C;
+        color: white;
+    }
 
-[data-testid="stSidebar"] [data-testid="stRadio"] label {
-    font-size: 0.91rem !important;
-    font-weight: 550;
-    color: #30445C;
-    padding: 5px 0;
-}
+    h1, h2, h3 {
+        color: #172033;
+    }
 
-[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {
-    color: #24558F;
-    font-weight: 700;
-}
-
-/* Metric cards */
-
-[data-testid="stMetric"] {
-    background: #FFFFFF;
-    border: 1px solid #D6DEE8;
-    border-radius: 8px;
-    padding: 14px 16px;
-    box-shadow: 0 2px 5px rgba(30, 50, 75, 0.04);
-}
-
-[data-testid="stMetricLabel"] {
-    font-size: 0.78rem !important;
-    color: #68798D !important;
-    font-weight: 600;
-}
-
-[data-testid="stMetricValue"] {
-    font-size: 1.45rem !important;
-    color: #193452 !important;
-    font-weight: 700;
-}
-
-/* Cards */
-
-.panel {
-    background: #FFFFFF;
-    border: 1px solid #D6DEE8;
-    border-radius: 9px;
-    padding: 17px;
-    margin-bottom: 12px;
-}
-
-.panel-title {
-    color: #193452;
-    font-size: 0.96rem;
-    font-weight: 650;
-    margin-bottom: 7px;
-}
-
-.panel-description {
-    color: #718096;
-    font-size: 0.79rem;
-    line-height: 1.5;
-}
-
-/* Forms */
-
-[data-testid="stForm"] {
-    background: #FFFFFF;
-    border: 1px solid #D6DEE8;
-    border-radius: 9px;
-    padding: 18px;
-}
-
-/* Inputs */
-
-.stNumberInput label,
-.stSelectbox label {
-    font-size: 0.82rem !important;
-    font-weight: 600 !important;
-    color: #40546C !important;
-}
-
-.stNumberInput input {
-    background: #F6F8FA !important;
-    color: #26394F !important;
-    border: 1px solid #CFD8E3 !important;
-    border-radius: 6px !important;
-    font-size: 0.84rem !important;
-}
-
-.stSelectbox [data-baseweb="select"] > div {
-    background: #FFFFFF;
-    border: 1px solid #CFD8E3;
-    border-radius: 6px;
-    font-size: 0.84rem;
-}
-
-/* Buttons */
-
-.stButton button,
-.stFormSubmitButton button {
-    background: #285789;
-    color: #FFFFFF !important;
-    border: 1px solid #285789;
-    border-radius: 6px;
-    font-size: 0.84rem;
-    font-weight: 600;
-    min-height: 38px;
-}
-
-.stButton button:hover,
-.stFormSubmitButton button:hover {
-    background: #193F68;
-    border-color: #193F68;
-}
-
-/* Expanders */
-
-[data-testid="stExpander"] {
-    background: #FFFFFF;
-    border: 1px solid #D6DEE8;
-    border-radius: 7px;
-}
-
-/* Tabs */
-
-.stTabs [data-baseweb="tab-list"] {
-    gap: 12px;
-    border-bottom: 1px solid #CDD7E2;
-}
-
-.stTabs [data-baseweb="tab"] {
-    font-size: 0.84rem;
-    color: #53677E;
-}
-
-/* Alerts */
-
-[data-testid="stAlert"] {
-    border-radius: 7px;
-    font-size: 0.85rem;
-}
-
-/* Dividers */
-
-hr {
-    border-color: #CDD7E2 !important;
-}
-
-/* Captions */
-
-[data-testid="stCaptionContainer"] {
-    color: #78879A;
-    font-size: 0.77rem;
-}
-
-/* Footer */
-
-.footer {
-    text-align: center;
-    color: #7A899A;
-    font-size: 0.74rem;
-    padding: 16px;
-    border-top: 1px solid #D2DAE4;
-    margin-top: 25px;
-}
-
-/* Hide Streamlit branding */
-
-#MainMenu {
-    visibility: hidden;
-}
-
-footer {
-    visibility: hidden;
-}
+    [data-testid="stDataFrame"] {
+        border: 1px solid #E2E8F0;
+        border-radius: 8px;
+    }
 
 </style>
 """, unsafe_allow_html=True)
 
+
 # ============================================================
-# LOAD DATA
+# DATA LOADING
 # ============================================================
 
 @st.cache_data
-def load_data():
+def load_dataset():
+
+    if not DATA_PATH.exists():
+        return None
+
     return pd.read_csv(DATA_PATH)
 
-try:
-    data = load_data()
 
-except FileNotFoundError:
+df = load_dataset()
+
+if df is None:
     st.error(f"Dataset not found: {DATA_PATH}")
+    st.info(
+        "Please create data/processed/analytics_sample.csv "
+        "and push it to GitHub."
+    )
     st.stop()
 
-# ============================================================
-# MODEL EVALUATION RESULTS
-# ============================================================
 
-model_results = pd.DataFrame({
-    "Model": [
-        "Logistic Regression",
-        "Random Forest",
-        "XGBoost"
-    ],
-    "Precision": [
-        0.0530,
-        0.9114,
-        0.2548
-    ],
-    "Recall": [
-        0.8737,
-        0.7579,
-        0.8316
-    ],
-    "F1 Score": [
-        0.1000,
-        0.8276,
-        0.3901
-    ],
-    "ROC-AUC": [
-        0.9619,
-        0.9662,
-        0.9751
-    ],
-    "PR-AUC": [
-        0.6769,
-        0.8040,
-        0.7905
-    ]
-})
+if "Class" not in df.columns:
+    st.error("Dataset must contain a 'Class' column.")
+    st.stop()
+
 
 # ============================================================
 # SIDEBAR NAVIGATION
 # ============================================================
 
-with st.sidebar:
+st.sidebar.markdown(
+    """
+    <div style="padding: 12px 0 22px 0;">
+        <div style="font-size:21px;font-weight:700;color:#FFFFFF;">
+            FraudShieldAI
+        </div>
+        <div style="font-size:11px;color:#94A3B8;margin-top:4px;">
+            Intelligent Fraud Detection
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
+page = st.sidebar.radio(
+    "NAVIGATION",
+    [
+        "Overview",
+        "Analytics",
+        "Transaction Analysis"
+    ],
+    label_visibility="visible"
+)
+
+st.sidebar.markdown("---")
+
+st.sidebar.caption("SYSTEM INFORMATION")
+st.sidebar.write("Model: XGBoost")
+st.sidebar.write("Anomaly Detection: Isolation Forest")
+st.sidebar.write("API: FastAPI")
+
+st.sidebar.markdown("---")
+st.sidebar.caption("FraudShieldAI | AI Risk Engine")
+
+
+# ============================================================
+# COMMON FUNCTIONS
+# ============================================================
+
+total_transactions = len(df)
+
+fraud_transactions = int((df["Class"] == 1).sum())
+
+legitimate_transactions = int((df["Class"] == 0).sum())
+
+fraud_percentage = (
+    fraud_transactions / total_transactions * 100
+    if total_transactions else 0
+)
+
+
+def page_header(title, description):
 
     st.markdown(
-        "<h2 style='font-size:1.25rem !important;'>FraudShieldAI</h2>",
+        f'<div class="main-title">{title}</div>',
         unsafe_allow_html=True
     )
 
-    st.caption("Credit Card Fraud Detection Platform")
-
-    st.divider()
-
-    page = st.radio(
-        "NAVIGATION",
-        [
-            "Overview",
-            "Analytics",
-            "Transaction Analysis"
-        ],
-        label_visibility="visible"
+    st.markdown(
+        f'<div class="subtitle">{description}</div>',
+        unsafe_allow_html=True
     )
 
-    st.divider()
 
-    st.caption("SYSTEM INFORMATION")
+def get_sample_transaction(transaction_type):
 
-    st.markdown("**Detection Model**")
-    st.caption("XGBoost")
+    if transaction_type == "Fraudulent":
 
-    st.markdown("**Anomaly Detection**")
-    st.caption("Isolation Forest")
+        rows = df[df["Class"] == 1]
 
-    st.markdown("**Explainability**")
-    st.caption("SHAP")
+    else:
 
-# ============================================================
-# COMMON DATASET STATISTICS
-# ============================================================
+        rows = df[df["Class"] == 0]
 
-total_transactions = len(data)
+    if rows.empty:
+        return None
 
-legitimate_count = int((data["Class"] == 0).sum())
-fraud_count = int((data["Class"] == 1).sum())
+    return rows.iloc[0]
 
-fraud_percentage = (
-    fraud_count / total_transactions * 100
-    if total_transactions > 0 else 0
-)
+
+def display_prediction(result):
+
+    prediction = result.get(
+        "prediction",
+        result.get("result", "Unknown")
+    )
+
+    probability = result.get(
+        "fraud_probability",
+        0
+    )
+
+    risk_level = result.get(
+        "risk_level",
+        "Unknown"
+    )
+
+    action = result.get(
+        "recommended_action",
+        "Not available"
+    )
+
+    anomaly = result.get(
+        "anomaly_result",
+        "Not available"
+    )
+
+    try:
+        probability = float(probability)
+    except (TypeError, ValueError):
+        probability = 0.0
+
+    st.markdown(
+        '<div class="section-title">Prediction Results</div>',
+        unsafe_allow_html=True
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.metric(
+            "Prediction",
+            str(prediction).upper()
+        )
+
+    with col2:
+        st.metric(
+            "Fraud Probability",
+            f"{probability:.6f}"
+        )
+
+    with col3:
+        st.metric(
+            "Risk Level",
+            str(risk_level).upper()
+        )
+
+    st.progress(
+        min(max(probability, 0.0), 1.0)
+    )
+
+    col4, col5 = st.columns(2)
+
+    with col4:
+        st.markdown("**Recommended Action**")
+        st.info(str(action))
+
+    with col5:
+        st.markdown("**Anomaly Detection**")
+        st.info(str(anomaly))
+
+    with st.expander("View complete API response"):
+        st.json(result)
+
 
 # ============================================================
 # PAGE 1: OVERVIEW
@@ -384,123 +334,71 @@ fraud_percentage = (
 
 if page == "Overview":
 
-    st.title("Overview")
-
-    st.caption(
-        "Fraud detection system summary and dataset statistics."
+    page_header(
+        "Fraud Detection Overview",
+        "Monitor transaction activity and fraud distribution."
     )
 
-    st.divider()
-
-    # Dataset statistics
-
-    st.subheader("Dataset Summary")
+    # Metrics
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric(
-        "Total Transactions",
-        f"{total_transactions:,}"
-    )
-
-    col2.metric(
-        "Legitimate",
-        f"{legitimate_count:,}"
-    )
-
-    col3.metric(
-        "Fraudulent",
-        f"{fraud_count:,}"
-    )
-
-    col4.metric(
-        "Fraud Percentage",
-        f"{fraud_percentage:.3f}%"
-    )
-
-    st.divider()
-
-    # Model architecture
-
-    st.subheader("Detection Architecture")
-
-    col1, col2, col3 = st.columns(3)
-
     with col1:
-        st.markdown("""
-        <div class="panel">
-            <div class="panel-title">XGBoost</div>
-            <div class="panel-description">
-                Supervised machine learning model used
-                to classify transactions and estimate
-                fraud probability.
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.metric(
+            "Total Transactions",
+            f"{total_transactions:,}"
+        )
 
     with col2:
-        st.markdown("""
-        <div class="panel">
-            <div class="panel-title">Isolation Forest</div>
-            <div class="panel-description">
-                Unsupervised anomaly detection model
-                used to identify unusual transaction
-                patterns.
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.metric(
+            "Legitimate Transactions",
+            f"{legitimate_transactions:,}"
+        )
 
     with col3:
-        st.markdown("""
-        <div class="panel">
-            <div class="panel-title">SHAP</div>
-            <div class="panel-description">
-                Explainability framework used to
-                understand the contribution of
-                individual features.
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.metric(
+            "Fraudulent Transactions",
+            f"{fraud_transactions:,}"
+        )
 
-    st.divider()
+    with col4:
+        st.metric(
+            "Fraud Percentage",
+            f"{fraud_percentage:.2f}%"
+        )
 
-    # Class distribution
+    st.markdown(
+        '<div class="section-title">Transaction Distribution</div>',
+        unsafe_allow_html=True
+    )
 
-    st.subheader("Transaction Distribution")
-
-    distribution = pd.DataFrame({
-        "Transaction Type": [
-            "Legitimate",
-            "Fraud"
-        ],
-        "Count": [
-            legitimate_count,
-            fraud_count
-        ]
-    })
-
-    col1, col2 = st.columns([1, 1.5])
+    col1, col2 = st.columns(2)
 
     with col1:
+
+        distribution = pd.DataFrame({
+            "Transaction Type": [
+                "Legitimate",
+                "Fraudulent"
+            ],
+            "Count": [
+                legitimate_transactions,
+                fraud_transactions
+            ]
+        })
 
         fig = px.pie(
             distribution,
             names="Transaction Type",
             values="Count",
-            hole=0.65,
-            color="Transaction Type",
-            color_discrete_map={
-                "Legitimate": GREEN,
-                "Fraud": RED
-            }
+            hole=0.58,
+            title="Transaction Classification"
         )
 
         fig.update_layout(
-            paper_bgcolor=CHART_BG,
-            plot_bgcolor=CHART_BG,
-            height=290,
-            margin=dict(l=10, r=10, t=25, b=10),
-            showlegend=True
+            height=340,
+            margin=dict(t=50, b=15, l=15, r=15),
+            legend_title_text=""
         )
 
         st.plotly_chart(
@@ -510,38 +408,41 @@ if page == "Overview":
 
     with col2:
 
-        st.markdown("**Dataset Information**")
-
-        st.write(
-            "The dataset contains anonymized credit card "
-            "transactions with 30 input features."
+        fig = px.bar(
+            distribution,
+            x="Transaction Type",
+            y="Count",
+            title="Transaction Count",
+            text_auto=True
         )
 
-        st.write(
-            f"- Total records: {total_transactions:,}"
+        fig.update_layout(
+            height=340,
+            margin=dict(t=50, b=15, l=15, r=15),
+            xaxis_title="",
+            yaxis_title="Number of Transactions"
         )
 
-        st.write(
-            f"- Legitimate records: {legitimate_count:,}"
+        st.plotly_chart(
+            fig,
+            use_container_width=True
         )
 
-        st.write(
-            f"- Fraud records: {fraud_count:,}"
-        )
+    st.markdown(
+        '<div class="section-title">Dataset Preview</div>',
+        unsafe_allow_html=True
+    )
 
-        st.write(
-            f"- Input features: {len(data.columns) - 1}"
-        )
+    st.dataframe(
+        df.head(10),
+        use_container_width=True,
+        hide_index=True
+    )
 
-        st.write(
-            "- Target variable: Class"
-        )
+    st.caption(
+        "Dashboard statistics are calculated using the analytics sample dataset."
+    )
 
-        st.info(
-            "The dataset is highly imbalanced. "
-            "Precision, Recall and PR-AUC are important "
-            "metrics when evaluating fraud detection."
-        )
 
 # ============================================================
 # PAGE 2: ANALYTICS
@@ -549,212 +450,154 @@ if page == "Overview":
 
 elif page == "Analytics":
 
-    st.title("Analytics")
-
-    st.caption(
-        "Dataset exploration and machine learning model evaluation."
+    page_header(
+        "Transaction Analytics",
+        "Explore transaction patterns and fraud characteristics."
     )
 
-    st.divider()
+    # Amount distribution
 
-    # --------------------------------------------------------
-    # DATASET DISTRIBUTION
-    # --------------------------------------------------------
+    st.markdown(
+        '<div class="section-title">Transaction Amount Distribution</div>',
+        unsafe_allow_html=True
+    )
 
-    st.subheader("Dataset Analysis")
+    if "Amount" in df.columns:
 
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        st.markdown("**Transaction Amount Distribution**")
-
-        amount_data = data.copy()
-
-        amount_data["Log Amount"] = amount_data["Amount"].apply(
-            lambda value: math.log1p(max(float(value), 0))
-        )
-
-        amount_data["Transaction Type"] = (
-            amount_data["Class"].map({
-                0: "Legitimate",
-                1: "Fraud"
-            })
-        )
-
-        fig_amount = px.histogram(
-            amount_data,
-            x="Log Amount",
-            color="Transaction Type",
-            nbins=45,
-            barmode="overlay",
-            opacity=0.75,
-            color_discrete_map={
-                "Legitimate": BLUE,
-                "Fraud": RED
-            },
-            labels={
-                "Log Amount": "Log(1 + Amount)"
-            }
-        )
-
-        fig_amount.update_layout(
-            paper_bgcolor=CHART_BG,
-            plot_bgcolor=CHART_BG,
-            height=330,
-            margin=dict(l=20, r=15, t=25, b=25),
-            legend_title=""
-        )
-
-        st.plotly_chart(
-            fig_amount,
-            use_container_width=True
-        )
-
-    with col2:
-
-        st.markdown("**Transaction Time Distribution**")
-
-        fig_time = px.histogram(
-            data,
-            x="Time",
+        fig = px.histogram(
+            df,
+            x="Amount",
             color="Class",
-            nbins=45,
-            opacity=0.75,
-            color_discrete_map={
-                0: BLUE,
-                1: RED
-            },
+            nbins=50,
+            barmode="overlay",
+            opacity=0.7,
             labels={
-                "Time": "Elapsed Time (seconds)",
-                "Class": "Transaction Class"
-            }
+                "Class": "Transaction Class",
+                "Amount": "Transaction Amount"
+            },
+            title="Amount Distribution by Class"
         )
 
-        fig_time.update_layout(
-            paper_bgcolor=CHART_BG,
-            plot_bgcolor=CHART_BG,
-            height=330,
-            margin=dict(l=20, r=15, t=25, b=25),
-            legend_title="Class"
+        fig.update_layout(
+            height=370,
+            legend_title_text="Class"
         )
 
         st.plotly_chart(
-            fig_time,
+            fig,
             use_container_width=True
         )
 
-    st.divider()
+    # Time distribution
 
-    # --------------------------------------------------------
-    # MODEL PERFORMANCE
-    # --------------------------------------------------------
-
-    st.subheader("Model Performance Comparison")
-
-    st.caption(
-        "Recorded results from the SMOTE-based model experiments."
+    st.markdown(
+        '<div class="section-title">Transaction Time Analysis</div>',
+        unsafe_allow_html=True
     )
 
-    performance_long = model_results.melt(
-        id_vars="Model",
-        value_vars=[
-            "Precision",
-            "Recall",
-            "F1 Score"
-        ],
-        var_name="Metric",
-        value_name="Score"
+    if "Time" in df.columns:
+
+        time_df = df.copy()
+
+        time_df["Time (Hours)"] = (
+            time_df["Time"] / 3600
+        )
+
+        fig = px.histogram(
+            time_df,
+            x="Time (Hours)",
+            color="Class",
+            nbins=48,
+            barmode="overlay",
+            opacity=0.7,
+            title="Transaction Activity Over Time"
+        )
+
+        fig.update_layout(
+            height=370,
+            xaxis_title="Time (Hours)",
+            yaxis_title="Transaction Count",
+            legend_title_text="Class"
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+    # Amount statistics
+
+    st.markdown(
+        '<div class="section-title">Amount Statistics</div>',
+        unsafe_allow_html=True
     )
 
-    fig_performance = px.bar(
-        performance_long,
-        x="Model",
-        y="Score",
-        color="Metric",
-        barmode="group",
-        color_discrete_map={
-            "Precision": BLUE,
-            "Recall": GREEN,
-            "F1 Score": AMBER
-        },
-        text_auto=".3f"
-    )
+    if "Amount" in df.columns:
 
-    fig_performance.update_layout(
-        paper_bgcolor=CHART_BG,
-        plot_bgcolor=CHART_BG,
-        height=380,
-        yaxis=dict(
-            title="Score",
-            range=[0, 1.05]
-        ),
-        margin=dict(l=20, r=20, t=30, b=25),
-        legend_title=""
-    )
+        stats = df.groupby("Class")["Amount"].agg(
+            ["count", "mean", "median", "max"]
+        )
 
-    st.plotly_chart(
-        fig_performance,
-        use_container_width=True
-    )
+        stats.index = [
+            "Legitimate" if x == 0 else "Fraudulent"
+            for x in stats.index
+        ]
 
-    # --------------------------------------------------------
-    # AUC COMPARISON
-    # --------------------------------------------------------
-
-    st.subheader("ROC-AUC and PR-AUC")
-
-    auc_data = model_results.melt(
-        id_vars="Model",
-        value_vars=[
-            "ROC-AUC",
-            "PR-AUC"
-        ],
-        var_name="Metric",
-        value_name="Score"
-    )
-
-    fig_auc = px.bar(
-        auc_data,
-        x="Model",
-        y="Score",
-        color="Metric",
-        barmode="group",
-        color_discrete_map={
-            "ROC-AUC": BLUE,
-            "PR-AUC": GREEN
-        },
-        text_auto=".4f"
-    )
-
-    fig_auc.update_layout(
-        paper_bgcolor=CHART_BG,
-        plot_bgcolor=CHART_BG,
-        height=350,
-        yaxis=dict(
-            title="Score",
-            range=[0, 1.05]
-        ),
-        margin=dict(l=20, r=20, t=30, b=25),
-        legend_title=""
-    )
-
-    st.plotly_chart(
-        fig_auc,
-        use_container_width=True
-    )
-
-    with st.expander("View exact evaluation metrics"):
+        stats = stats.rename(columns={
+            "count": "Transactions",
+            "mean": "Average Amount",
+            "median": "Median Amount",
+            "max": "Maximum Amount"
+        })
 
         st.dataframe(
-            model_results,
-            use_container_width=True,
-            hide_index=True
+            stats.round(2),
+            use_container_width=True
         )
 
-    st.caption(
-        "These are saved experiment results, not live retraining metrics."
+    # Correlation
+
+    st.markdown(
+        '<div class="section-title">Feature Correlation with Fraud</div>',
+        unsafe_allow_html=True
     )
+
+    numeric_df = df.select_dtypes(include=np.number)
+
+    if "Class" in numeric_df.columns:
+
+        correlations = (
+            numeric_df.corr()["Class"]
+            .drop("Class")
+            .sort_values()
+        )
+
+        correlation_df = correlations.reset_index()
+
+        correlation_df.columns = [
+            "Feature",
+            "Correlation"
+        ]
+
+        fig = px.bar(
+            correlation_df,
+            x="Correlation",
+            y="Feature",
+            orientation="h",
+            title="Feature Correlation"
+        )
+
+        fig.update_layout(
+            height=650,
+            yaxis_title="",
+            xaxis_title="Correlation with Class"
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
 
 # ============================================================
 # PAGE 3: TRANSACTION ANALYSIS
@@ -762,124 +605,107 @@ elif page == "Analytics":
 
 elif page == "Transaction Analysis":
 
-    st.title("Transaction Analysis")
-
-    st.caption(
-        "Evaluate individual transactions using the FraudShieldAI risk engine."
+    page_header(
+        "Transaction Risk Analysis",
+        "Submit transaction features to the AI-powered fraud detection engine."
     )
 
-    st.divider()
+    st.markdown(
+        '<div class="section-title">Transaction Input</div>',
+        unsafe_allow_html=True
+    )
 
-    # --------------------------------------------------------
-    # SAMPLE SELECTION
-    # --------------------------------------------------------
+    # Sample selector
 
-    legitimate_row = data[data["Class"] == 0].iloc[0]
-    fraud_row = data[data["Class"] == 1].iloc[0]
-
-    sample_choice = st.selectbox(
-        "Select sample transaction",
+    sample_type = st.selectbox(
+        "Load sample transaction",
         [
-            "Legitimate transaction",
-            "Fraud transaction"
+            "Select a sample",
+            "Legitimate",
+            "Fraudulent"
         ]
     )
 
-    if sample_choice == "Legitimate transaction":
-        selected_row = legitimate_row
-    else:
-        selected_row = fraud_row
+    sample = None
 
-    st.caption(
-        "Sample values come from the dataset and can be edited."
-    )
+    if sample_type != "Select a sample":
 
-    # --------------------------------------------------------
-    # INPUT FORM
-    # --------------------------------------------------------
+        sample = get_sample_transaction(sample_type)
+
+        if sample is not None:
+            st.success(
+                f"{sample_type} sample transaction loaded."
+            )
+        else:
+            st.warning(
+                f"No {sample_type.lower()} transaction found."
+            )
 
     feature_columns = [
-        column for column in data.columns
-        if column != "Class"
+        col for col in df.columns
+        if col != "Class"
     ]
+
+    # Transaction form
 
     with st.form("transaction_form"):
 
-        st.subheader("Transaction Features")
-
-        st.caption(
-            "Time and Amount are scaled automatically by the backend."
-        )
+        st.markdown("**Enter transaction features**")
 
         transaction = {}
 
-        st.markdown("**Transaction Information**")
+        col1, col2, col3 = st.columns(3)
 
-        col1, col2 = st.columns(2)
+        for index, feature in enumerate(feature_columns):
 
-        for feature in ["Time", "Amount"]:
+            if sample is not None:
 
-            if feature not in feature_columns:
-                continue
+                default_value = float(sample[feature])
 
-            with (col1 if feature == "Time" else col2):
+            else:
 
-                transaction[feature] = st.number_input(
-                    label=feature,
-                    value=float(selected_row[feature]),
-                    format="%.6f",
-                    key=f"{sample_choice}_{feature}"
-                )
+                default_value = 0.0
 
-        st.divider()
+            if index % 3 == 0:
+                container = col1
+            elif index % 3 == 1:
+                container = col2
+            else:
+                container = col3
 
-        st.markdown("**PCA Features**")
-
-        pca_features = [
-            feature for feature in feature_columns
-            if feature not in ["Time", "Amount"]
-        ]
-
-        columns = st.columns(4)
-
-        for index, feature in enumerate(pca_features):
-
-            with columns[index % 4]:
+            with container:
 
                 transaction[feature] = st.number_input(
-                    label=feature,
-                    value=float(selected_row[feature]),
-                    format="%.6f",
-                    key=f"{sample_choice}_{feature}"
+                    feature,
+                    value=default_value,
+                    format="%.8f",
+                    key=f"feature_{feature}"
                 )
-
-        st.divider()
 
         submitted = st.form_submit_button(
             "Analyze Transaction",
-            type="primary",
             use_container_width=True
         )
 
-    # --------------------------------------------------------
-    # PREDICTION
-    # --------------------------------------------------------
+    # API request
 
     if submitted:
 
-        st.divider()
+        st.markdown("---")
 
-        with st.expander("View submitted transaction"):
-
-            st.json(transaction)
-
-        with st.spinner("Analyzing transaction..."):
+        with st.spinner(
+            "Analyzing transaction using the fraud detection engine..."
+        ):
 
             try:
 
+                payload = {
+                    "transaction": transaction
+                }
+
                 response = requests.post(
                     API_URL,
-                    json={"transaction": transaction},
+                    json=payload,
                     timeout=60
                 )
 
@@ -887,194 +713,41 @@ elif page == "Transaction Analysis":
 
                     result = response.json()
 
-                    fraud_probability = float(
-                        result["fraud_probability"]
-                    )
-
-                    fraud_probability = min(
-                        max(fraud_probability, 0.0),
-                        1.0
-                    )
-
-                    fraud_percentage = fraud_probability * 100
-
-                    risk_level = result["risk_level"]
-                    anomaly_result = result["anomaly_result"]
-                    action = result["recommended_action"]
-
                     st.success(
-                        "Transaction analysis completed successfully."
+                        "Transaction analysis completed."
                     )
 
-                    st.subheader("Prediction Summary")
+                    display_prediction(result)
 
-                    col1, col2, col3 = st.columns(3)
+                    with st.expander(
+                        "View submitted transaction features"
+                    ):
 
-                    col1.metric(
-                        "Fraud Probability",
-                        f"{fraud_percentage:.4f}%"
-                    )
-
-                    col2.metric(
-                        "Risk Level",
-                        risk_level
-                    )
-
-                    col3.metric(
-                        "Anomaly Detection",
-                        anomaly_result
-                    )
-
-                    # ------------------------------------------------
-                    # GAUGE
-                    # ------------------------------------------------
-
-                    st.divider()
-
-                    st.subheader("Fraud Probability")
-
-                    gauge_color = (
-                        GREEN if fraud_probability < 0.3
-                        else AMBER if fraud_probability < 0.7
-                        else RED
-                    )
-
-                    fig_gauge = go.Figure(
-                        go.Indicator(
-                            mode="gauge+number",
-                            value=fraud_percentage,
-                            number={
-                                "suffix": "%",
-                                "font": {
-                                    "size": 30,
-                                    "color": NAVY
-                                }
-                            },
-                            gauge={
-                                "axis": {
-                                    "range": [0, 100],
-                                    "ticksuffix": "%"
-                                },
-                                "bar": {
-                                    "color": gauge_color
-                                },
-                                "bgcolor": "#E9EDF3",
-                                "borderwidth": 1,
-                                "bordercolor": "#D6DEE8",
-                                "steps": [
-                                    {
-                                        "range": [0, 30],
-                                        "color": "#DDEFE6"
-                                    },
-                                    {
-                                        "range": [30, 70],
-                                        "color": "#F8EDDA"
-                                    },
-                                    {
-                                        "range": [70, 100],
-                                        "color": "#F5DEDE"
-                                    }
+                        st.dataframe(
+                            pd.DataFrame(
+                                transaction.items(),
+                                columns=[
+                                    "Feature",
+                                    "Value"
                                 ]
-                            }
+                            ),
+                            use_container_width=True,
+                            hide_index=True
                         )
-                    )
-
-                    fig_gauge.update_layout(
-                        paper_bgcolor=CHART_BG,
-                        height=260,
-                        margin=dict(
-                            l=25,
-                            r=25,
-                            t=25,
-                            b=15
-                        )
-                    )
-
-                    st.plotly_chart(
-                        fig_gauge,
-                        use_container_width=True
-                    )
-
-                    # ------------------------------------------------
-                    # RECOMMENDED ACTION
-                    # ------------------------------------------------
-
-                    st.divider()
-
-                    st.subheader("Recommended Action")
-
-                    if action == "Approve":
-
-                        st.success(
-                            "Transaction Approved"
-                        )
-
-                    elif action == "Review":
-
-                        st.warning(
-                            "Manual Review Required"
-                        )
-
-                    else:
-
-                        st.error(
-                            "Transaction Blocked"
-                        )
-
-                    # ------------------------------------------------
-                    # DECISION DETAILS
-                    # ------------------------------------------------
-
-                    st.subheader("Decision Details")
-
-                    col1, col2 = st.columns(2)
-
-                    with col1:
-
-                        st.markdown("**Model Prediction**")
-
-                        st.write(result["result"])
-
-                        st.markdown("**Prediction Label**")
-
-                        st.write(result["prediction"])
-
-                    with col2:
-
-                        st.markdown("**Risk Level**")
-
-                        st.write(risk_level)
-
-                        st.markdown("**Anomaly Result**")
-
-                        st.write(anomaly_result)
-
-                    st.markdown("**Exact Fraud Probability**")
-
-                    st.code(
-                        f"{fraud_probability:.10f}"
-                    )
-
-                    # ------------------------------------------------
-                    # COMPLETE API RESPONSE
-                    # ------------------------------------------------
-
-                    with st.expander("Complete API Response"):
-
-                        st.json(result)
 
                 else:
 
                     st.error(
-                        f"API Error {response.status_code}: "
-                        f"{response.text}"
+                        f"API Error: {response.status_code}"
                     )
+
+                    st.code(response.text)
 
             except requests.exceptions.ConnectionError:
 
                 st.error(
-                    "Cannot connect to the FraudShieldAI API. "
-                    "Start the FastAPI server first."
+                    "Could not connect to the FraudShieldAI API. "
+                    "Check that the backend is running and the API URL is correct."
                 )
 
             except requests.exceptions.Timeout:
@@ -1089,20 +762,19 @@ elif page == "Transaction Analysis":
                     f"Request failed: {error}"
                 )
 
-            except (KeyError, ValueError, TypeError) as error:
+            except Exception as error:
 
                 st.error(
-                    f"Unexpected API response: {error}"
+                    f"Unexpected error: {error}"
                 )
+
 
 # ============================================================
 # FOOTER
 # ============================================================
 
-st.markdown("""
-<div class="footer">
-    FraudShieldAI | Credit Card Fraud Detection
-    <br>
-    XGBoost · Isolation Forest · SHAP · FastAPI
-</div>
-""", unsafe_allow_html=True)
+st.markdown("---")
+
+st.caption(
+    "FraudShieldAI | AI-Powered Credit Card Fraud Detection and Risk Assessment"
+)
