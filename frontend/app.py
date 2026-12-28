@@ -22,7 +22,9 @@ st.set_page_config(
 BASE_DIR = Path(__file__).resolve().parents[1]
 DATA_PATH = BASE_DIR / "data" / "raw" / "creditcard.csv"
 
-API_URL = "http://127.0.0.1:8000/api/v1/predict"
+API_BASE_URL = "https://fraudshield-ai-fwgm.onrender.com"
+
+API_URL = f"{API_BASE_URL}/api/v1/predict"
 
 NAVY = "#193452"
 BLUE = "#3769A8"
